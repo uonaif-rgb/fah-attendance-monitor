@@ -1,0 +1,2 @@
+employee_id,name,default_shift_start,default_shift_end,work_days,grace_minutes,active
+000000,اسم الموظف,15:30,23:30,Sun|Tue|Wed|Thu|Fri|Sat,10,no

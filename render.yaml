@@ -1,0 +1,40 @@
+services:
+  - type: keyvalue
+    name: fah-attendance-state
+    plan: free
+    region: frankfurt
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+  - type: web
+    name: fah-attendance-monitor
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    envVars:
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: fah-attendance-state
+          property: connectionString
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: EMPLOYEES_CSV_B64
+        sync: false
+      - key: SCHEDULE_CSV_B64
+        sync: false
+      - key: POLL_INTERVAL_SECONDS
+        value: "60"
+      - key: DAILY_REPORT_TIME
+        value: "23:55"
+      - key: ABSENCE_AFTER_MINUTES
+        value: "60"
+      - key: TIMEZONE
+        value: Asia/Riyadh
+      - key: PARALLEL_WORKERS
+        value: "1"
+      - key: BROWSER_CHANNEL
+        value: ""
