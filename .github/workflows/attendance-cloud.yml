@@ -52,11 +52,23 @@ jobs:
           pip install -r requirements.txt
           playwright install --with-deps chromium
 
+      - name: Resolve Telegram chat
+        shell: bash
+        run: |
+          if [ -z "$TELEGRAM_CHAT_ID" ]; then
+            response=$(curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
+            chat_id=$(printf '%s' "$response" | python -c 'import json,sys; d=json.load(sys.stdin); ids=[x.get("message",{}).get("chat",{}).get("id") for x in d.get("result",[])]; ids=[x for x in ids if x is not None]; print(ids[-1] if ids else "")')
+            if [ -z "$chat_id" ]; then
+              echo "Open the Telegram bot and press Start, then run this workflow again." >&2
+              exit 1
+            fi
+            echo "TELEGRAM_CHAT_ID=$chat_id" >> "$GITHUB_ENV"
+          fi
+
       - name: Prepare private configuration
         shell: bash
         run: |
           test -n "$TELEGRAM_BOT_TOKEN"
-          test -n "$TELEGRAM_CHAT_ID"
           test -n "$EMPLOYEES_CSV_B64"
           test -n "$SCHEDULE_CSV_B64"
           test -n "$STATE_ENCRYPTION_KEY"
