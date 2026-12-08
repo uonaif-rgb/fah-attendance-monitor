@@ -1,0 +1,89 @@
+name: Attendance Monitor Cloud
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: attendance-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      EMPLOYEES_CSV_B64: ${{ secrets.EMPLOYEES_CSV_B64 }}
+      SCHEDULE_CSV_B64: ${{ secrets.SCHEDULE_CSV_B64 }}
+      STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+      POLL_INTERVAL_SECONDS: "60"
+      DAILY_REPORT_TIME: "23:55"
+      ABSENCE_AFTER_MINUTES: "60"
+      TIMEZONE: Asia/Riyadh
+      PARALLEL_WORKERS: "4"
+      BROWSER_CHANNEL: ""
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore encrypted state
+        uses: actions/cache@v4
+        with:
+          path: .attendance-cache
+          key: attendance-state-${{ github.run_id }}
+          restore-keys: |
+            attendance-state-
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install browser
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Prepare private configuration
+        shell: bash
+        run: |
+          test -n "$TELEGRAM_BOT_TOKEN"
+          test -n "$TELEGRAM_CHAT_ID"
+          test -n "$EMPLOYEES_CSV_B64"
+          test -n "$SCHEDULE_CSV_B64"
+          test -n "$STATE_ENCRYPTION_KEY"
+          printf '%s' "$EMPLOYEES_CSV_B64" | base64 --decode > employees.csv
+          printf '%s' "$SCHEDULE_CSV_B64" | base64 --decode > schedule.csv
+          mkdir -p data
+          if [ -f .attendance-cache/state.db.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 \
+              -in .attendance-cache/state.db.enc \
+              -out data/state.db \
+              -pass env:STATE_ENCRYPTION_KEY
+          fi
+
+      - name: Monitor attendance
+        shell: bash
+        run: |
+          set +e
+          timeout --signal=TERM --kill-after=30s 350m python monitor.py
+          status=$?
+          set -e
+          mkdir -p .attendance-cache
+          if [ -f data/state.db ]; then
+            openssl enc -aes-256-cbc -salt -pbkdf2 \
+              -in data/state.db \
+              -out .attendance-cache/state.db.enc \
+              -pass env:STATE_ENCRYPTION_KEY
+          fi
+          if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
+            exit "$status"
+          fi
