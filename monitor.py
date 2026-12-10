@@ -418,7 +418,7 @@ async def select_day(page: Page, target_date: date) -> list[str]:
 
 
 async def search_employee(page: Page, employee: Employee, today: date) -> dict[date, list[tuple[int, str, str]]]:
-    input_box = page.locator(".ao-lookup-input")
+    input_box = page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]")
     search_button = page.locator(".ao-lookup-btn")
     await input_box.fill(employee.employee_id)
     await search_button.wait_for(state="visible", timeout=5_000)
@@ -619,7 +619,7 @@ async def handle_http(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 async def prepare_page(context) -> Page:
     page = await context.new_page()
     await page.goto(ATTENDANCE_URL, wait_until="domcontentloaded", timeout=30_000)
-    await page.locator(".ao-lookup-input").wait_for(timeout=20_000)
+    await page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]").wait_for(timeout=45_000)
     return page
 
 
@@ -646,7 +646,7 @@ async def monitor_group(
             logging.exception("Failed to read employee %s", employee.employee_id)
             try:
                 await page.reload(wait_until="domcontentloaded", timeout=30_000)
-                await page.locator(".ao-lookup-input").wait_for(timeout=20_000)
+                await page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]").wait_for(timeout=45_000)
             except Exception:
                 logging.exception("Could not recover attendance page")
     return group_ok
@@ -685,8 +685,8 @@ async def monitor() -> None:
     try:
         async with async_playwright() as playwright:
             browser = await launch_browser(playwright, config)
-            context = await browser.new_context(locale="en-US", timezone_id="Asia/Riyadh")
-            worker_count = max(1, min(int(config.get("parallel_workers", 4)), len(employees)))
+            context = await browser.new_context(locale="en-US", timezone_id="Asia/Riyadh", ignore_https_errors=True)
+            worker_count = 1
             pages = await asyncio.gather(*(prepare_page(context) for _ in range(worker_count)))
             groups = [employees[index::worker_count] for index in range(worker_count)]
             HEALTH_STATE["status"] = "running"
