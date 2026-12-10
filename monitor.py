@@ -619,7 +619,7 @@ async def handle_http(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 async def prepare_page(context) -> Page:
     page = await context.new_page()
     await page.goto(ATTENDANCE_URL, wait_until="domcontentloaded", timeout=30_000)
-    await page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]").wait_for(timeout=45_000)
+    await page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]").wait_for(timeout=120_000)
     return page
 
 
@@ -646,7 +646,7 @@ async def monitor_group(
             logging.exception("Failed to read employee %s", employee.employee_id)
             try:
                 await page.reload(wait_until="domcontentloaded", timeout=30_000)
-                await page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]").wait_for(timeout=45_000)
+                await page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]").wait_for(timeout=120_000)
             except Exception:
                 logging.exception("Could not recover attendance page")
     return group_ok
