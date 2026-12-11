@@ -29,7 +29,7 @@ services:
       - key: POLL_INTERVAL_SECONDS
         value: "60"
       - key: DAILY_REPORT_TIME
-        value: "23:55"
+        value: "00:30"
       - key: ABSENCE_AFTER_MINUTES
         value: "60"
       - key: TIMEZONE
