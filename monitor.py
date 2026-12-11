@@ -86,7 +86,7 @@ def read_config() -> dict:
             "telegram_bot_token": os.environ.get("TELEGRAM_BOT_TOKEN", ""),
             "telegram_chat_id": os.environ.get("TELEGRAM_CHAT_ID", ""),
             "poll_interval_seconds": os.environ.get("POLL_INTERVAL_SECONDS", "60"),
-            "daily_report_time": os.environ.get("DAILY_REPORT_TIME", "23:55"),
+            "daily_report_time": os.environ.get("DAILY_REPORT_TIME", "00:30"),
             "absence_after_minutes": os.environ.get("ABSENCE_AFTER_MINUTES", "60"),
             "timezone": os.environ.get("TIMEZONE", "Asia/Riyadh"),
             "browser_channel": os.environ.get("BROWSER_CHANNEL", ""),
@@ -517,12 +517,21 @@ def check_late_and_absent(
                 )
 
 
+def report_work_date(config: dict, now: datetime) -> date:
+    """Return the completed workday covered by the scheduled report."""
+    report_at = parse_clock(str(config.get("daily_report_time", "00:30")))
+    if report_at is not None and report_at < dt_time(6, 0):
+        return now.date() - timedelta(days=1)
+    return now.date()
+
+
 def report_due(db: sqlite3.Connection, config: dict, now: datetime) -> bool:
-    report_at = parse_clock(str(config.get("daily_report_time", "23:55")))
+    report_at = parse_clock(str(config.get("daily_report_time", "00:30")))
     if report_at is None or now.time() < report_at:
         return False
+    work_date = report_work_date(config, now)
     return db.execute(
-        "SELECT 1 FROM reports WHERE report_date = ?", (now.date().isoformat(),)
+        "SELECT 1 FROM reports WHERE report_date = ?", (work_date.isoformat(),)
     ).fetchone() is None
 
 
@@ -533,6 +542,7 @@ def send_daily_report(
     overrides: dict[tuple[str, str], dict],
     now: datetime,
 ) -> None:
+    work_date = report_work_date(config, now)
     present: list[str] = []
     late: list[str] = []
     absent: list[str] = []
@@ -540,11 +550,11 @@ def send_daily_report(
     scheduled = 0
 
     for employee in employees:
-        shift = get_shift(employee, now.date(), overrides)
+        shift = get_shift(employee, work_date, overrides)
         if shift.status != "work":
             continue
         scheduled += 1
-        punches = all_punches(db, employee.employee_id, now.date())
+        punches = all_punches(db, employee.employee_id, work_date)
         if not punches:
             absent.append(employee.name)
             continue
@@ -559,7 +569,7 @@ def send_daily_report(
         return "، ".join(html.escape(value) for value in values) if values else "لا يوجد"
 
     message = (
-        f"📋 <b>تقرير الحضور اليومي — {now.date().isoformat()}</b>\n"
+        f"📋 <b>تقرير الحضور اليومي — {work_date.isoformat()}</b>\n"
         f"المجدولون: <b>{scheduled}</b>\n"
         f"الحاضرون: <b>{len(present)}</b>\n"
         f"المتأخرون ({len(late)}): {names(late)}\n"
@@ -569,7 +579,7 @@ def send_daily_report(
     send_telegram(config, message)
     db.execute(
         "INSERT INTO reports(report_date, sent_at) VALUES (?, ?)",
-        (now.date().isoformat(), now.isoformat()),
+        (work_date.isoformat(), now.isoformat()),
     )
     db.commit()
 
