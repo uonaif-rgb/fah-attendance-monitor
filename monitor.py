@@ -629,7 +629,13 @@ async def handle_http(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 async def prepare_page(context) -> Page:
     page = await context.new_page()
     await page.goto(ATTENDANCE_URL, wait_until="domcontentloaded", timeout=30_000)
-    await page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]").wait_for(timeout=120_000)
+    try:
+        await page.locator(".ao-lookup-input, input[placeholder*='Employee ID' i]").wait_for(timeout=60_000)
+    except PlaywrightTimeoutError:
+        title = await page.title()
+        body = (await page.locator("body").inner_text())[:1000]
+        logging.error("Attendance page did not initialize. url=%s title=%r body=%r", page.url, title, body)
+        raise
     return page
 
 
@@ -695,7 +701,17 @@ async def monitor() -> None:
     try:
         async with async_playwright() as playwright:
             browser = await launch_browser(playwright, config)
-            context = await browser.new_context(locale="en-US", timezone_id="Asia/Riyadh", ignore_https_errors=True)
+            context = await browser.new_context(
+                locale="en-US",
+                timezone_id="Asia/Riyadh",
+                ignore_https_errors=True,
+                user_agent=(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/131.0.0.0 Safari/537.36"
+                ),
+            )
+            await context.add_init_script("Object.defineProperty(window, 'WebSocket', {value: undefined})")
             worker_count = 1
             pages = await asyncio.gather(*(prepare_page(context) for _ in range(worker_count)))
             groups = [employees[index::worker_count] for index in range(worker_count)]
