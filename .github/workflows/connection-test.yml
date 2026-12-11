@@ -1,0 +1,27 @@
+name: Attendance Connection Test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/connection-test.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test attendance site
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://attendance.fahretail.com/attendanceonline/"
+          code=$(curl -kLsS --max-time 30 \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36" \
+            -o response.txt -w "%{http_code}" "$url")
+          echo "HTTP_STATUS=$code"
+          echo "BODY_PREVIEW:"
+          head -c 300 response.txt | tr '\n' ' '
+          echo
+          test "$code" = "200"
+          grep -qi "Attendance Record" response.txt
